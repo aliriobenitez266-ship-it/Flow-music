@@ -44,21 +44,53 @@ jobs:
           npx cap add android
           npx cap sync android
 
-      - name: Permitir reproducción sin toque previo
+      - name: Configurar Android para seguir sonando en segundo plano
         run: |
-          cat > android/app/src/main/java/com/flowmusic/app/MainActivity.java <<EOF
+          sed -i 's|^dependencies {|dependencies {\n    implementation "androidx.webkit:webkit:$androidxWebkitVersion"|' android/app/build.gradle
+          cat > android/app/src/main/java/com/flowmusic/app/MainActivity.java <<'EOF'
           package com.flowmusic.app;
 
+          import android.os.Bundle;
+          import android.webkit.WebView;
+          import androidx.webkit.WebViewCompat;
+          import androidx.webkit.WebViewFeature;
           import com.getcapacitor.BridgeActivity;
+          import java.util.Collections;
 
           public class MainActivity extends BridgeActivity {
+            private static final String KEEP_ALIVE =
+              "(function(){try{"
+              + "var d=document;"
+              + "Object.defineProperty(d,'hidden',{get:function(){return false;},configurable:true});"
+              + "Object.defineProperty(d,'visibilityState',{get:function(){return 'visible';},configurable:true});"
+              + "Object.defineProperty(d,'webkitHidden',{get:function(){return false;},configurable:true});"
+              + "Object.defineProperty(d,'webkitVisibilityState',{get:function(){return 'visible';},configurable:true});"
+              + "d.hasFocus=function(){return true;};"
+              + "['visibilitychange','webkitvisibilitychange','pagehide','freeze','blur'].forEach(function(e){"
+              + "window.addEventListener(e,function(v){v.stopImmediatePropagation();},true);"
+              + "d.addEventListener(e,function(v){v.stopImmediatePropagation();},true);});"
+              + "}catch(e){}})();";
+
             @Override
-            public void onStart() {
-              super.onStart();
-              getBridge().getWebView().getSettings().setMediaPlaybackRequiresUserGesture(false);
+            protected void onCreate(Bundle savedInstanceState) {
+              super.onCreate(savedInstanceState);
+              if (getBridge() == null) return;
+              WebView wv = getBridge().getWebView();
+              wv.getSettings().setMediaPlaybackRequiresUserGesture(false);
+              if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+                WebViewCompat.addDocumentStartJavaScript(wv, KEEP_ALIVE, Collections.singleton("https://www.youtube.com"));
+              }
             }
           }
           EOF
+
+      - name: Usar llave fija si existe debug.keystore en el repositorio
+        run: |
+          if [ -f debug.keystore ]; then
+            mkdir -p ~/.android
+            cp debug.keystore ~/.android/debug.keystore
+            echo "Usando debug.keystore del repositorio"
+          fi
 
       - name: Preparar Android SDK
         run: |
