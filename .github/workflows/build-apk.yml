@@ -37,7 +37,7 @@ jobs:
           echo "Usando: $F"
           cp "$F" www/index.html
           npm init -y
-          npm i @capacitor/core@8 @capacitor/cli@8 @capacitor/android@8 @anuradev/capacitor-background-mode@8.2.1
+          npm i @capacitor/core@8 @capacitor/cli@8 @capacitor/android@8 @anuradev/capacitor-background-mode@8.2.1 @jofr/capacitor-media-session@4.0.0 --legacy-peer-deps
           cat > capacitor.config.json <<EOF
           {"appId":"com.flowmusic.app","appName":"Flow Music","webDir":"www","server":{"hostname":"$APP_HOST","androidScheme":"https"}}
           EOF
@@ -47,6 +47,7 @@ jobs:
       - name: Configurar Android para seguir sonando en segundo plano
         run: |
           sed -i 's|^dependencies {|dependencies {\n    implementation "androidx.webkit:webkit:$androidxWebkitVersion"|' android/app/build.gradle
+          sed -i 's|<application|<uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />\n    <application|' android/app/src/main/AndroidManifest.xml
           cat > android/app/src/main/java/com/flowmusic/app/MainActivity.java <<'EOF'
           package com.flowmusic.app;
 
@@ -104,7 +105,14 @@ jobs:
         working-directory: android
         run: |
           chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon
+          if ! ./gradlew assembleDebug --no-daemon; then
+            echo "Falló con el reproductor nativo; compilando sin él para no quedarte sin APK"
+            cd ..
+            npm uninstall @jofr/capacitor-media-session --legacy-peer-deps
+            npx cap sync android
+            cd android
+            ./gradlew assembleDebug --no-daemon
+          fi
 
       - name: Renombrar APK
         run: cp android/app/build/outputs/apk/debug/app-debug.apk flow-music.apk
