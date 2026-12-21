@@ -17,6 +17,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - uses: actions/setup-node@v4
         with:
@@ -30,7 +32,10 @@ jobs:
       - name: Crear proyecto Capacitor
         run: |
           mkdir -p www
-          cp "$(ls *.html | head -n 1)" www/index.html
+          F="$(git log -1 --diff-filter=AM --name-only --format= -- '*.html' | head -n 1)"
+          [ -z "$F" ] && F="$(ls *.html | head -n 1)"
+          echo "Usando: $F"
+          cp "$F" www/index.html
           npm init -y
           npm i @capacitor/core@8 @capacitor/cli@8 @capacitor/android@8 @anuradev/capacitor-background-mode@8.2.1
           cat > capacitor.config.json <<EOF
